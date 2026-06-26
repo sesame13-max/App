@@ -1,0 +1,749 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Triple Five — Commande en ligne | Maghnia</title>
+
+<!-- PWA -->
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#1A1410">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Triple Five">
+<link rel="apple-touch-icon" href="./icon-192.png">
+<link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="./icon-512.png">
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=Archivo:wght@400;500;600;700;800&family=Cairo:wght@500;700;800&family=Caveat:wght@700&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin:0; padding:0; }
+  .t5-scroll-x::-webkit-scrollbar { display: none; }
+  .t5-scroll-x { -ms-overflow-style: none; scrollbar-width: none; }
+  input::placeholder, textarea::placeholder { color: #a39a89; }
+  #root { min-height: 100vh; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+<script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+
+<script type="text/babel" data-presets="react">
+const { useState, useEffect, useRef, useCallback } = React;
+
+/* ============================================================
+   TRIPLE FIVE — Commande en ligne
+   Customer orders -> formatted WhatsApp message to the restaurant.
+   No backend, no build step — runs as a static file (GitHub Pages safe).
+   ============================================================ */
+
+const WHATSAPP_NUMBER = "213672009453"; // +213 6 72 00 94 53
+
+const MENU = {
+  pizza: {
+    label: "Pizza", labelAr: "بيتزا",
+    items: [
+      { id: "p1", name: "Marguerite", nameAr: "مارغريتا", price: 400, desc: "Sauce tomate, gruyère, olives." },
+      { id: "p2", name: "Champignon", nameAr: "شامبينيون", price: 500, desc: "Sauce tomate, champignons, gruyère, olives." },
+      { id: "p3", name: "Végétarienne", nameAr: "نباتية", price: 500, desc: "Champignons, courgettes, oignons, poivrons, maïs, câpres." },
+      { id: "p4", name: "Sicilienne", nameAr: "صقلية", price: 600, desc: "Sauce tomate, gruyère, thon, olives." },
+      { id: "p5", name: "Chicken", nameAr: "تشيكن", price: 700, desc: "Sauce tomate, gruyère, poulet, olives." },
+      { id: "p6", name: "Régina", nameAr: "ريجينا", price: 700, desc: "Sauce tomate, gruyère, viande hachée, olives." },
+      { id: "p7", name: "Poulet Fumé", nameAr: "دجاج مدخن", price: 700, desc: "Sauce blanche, poulet fumé, olives." },
+      { id: "p8", name: "Orientale", nameAr: "شرقية", price: 700, desc: "Merguez, champignons, gruyère." },
+      { id: "p9", name: "Mexicaine", nameAr: "مكسيكية", price: 750, desc: "Poulet, gruyère, poivrons, olives, sauce piquante." },
+      { id: "p10", name: "5 Fromages", nameAr: "5 أجبان", price: 750, desc: "Camembert, gouda, fromage fumé, gruyère." },
+      { id: "p11", name: "Barbecue", nameAr: "باربكيو", price: 800, desc: "Sauce barbecue, poulet, viande hachée, gruyère." },
+      { id: "p12", name: "Pepperoni", nameAr: "بيبروني", price: 800, desc: "Sauce blanche, viande fumée, olives, gruyère." },
+      { id: "p13", name: "Diavola", nameAr: "ديابولا", price: 800, desc: "Poulet pané, gruyère, sauce blanche." },
+      { id: "p14", name: "Capricienne", nameAr: "كابريسيان", price: 900, desc: "Poulet fumé, viande hachée, sauce blanche." },
+      { id: "p15", name: "Crevettes", nameAr: "قمرون", price: 1000, desc: "Sauce tomate, crevettes, gruyère, olives." },
+      { id: "p16", name: "Parisienne", nameAr: "باريزيان", price: 1000, desc: "Sauce blanche, thon, viande hachée, piment." },
+      { id: "p17", name: "Fruits de Mer", nameAr: "فواكه البحر", price: 1200, desc: "Crevettes, calamars, gruyère, olives." },
+      { id: "p18", name: "Cannibale", nameAr: "كانيبال", price: 1200, desc: "Merguez, poulet, viande hachée, pâté fumé, piment." },
+      { id: "p19", name: "Triple Five", nameAr: "تريبل فايف", price: 1200, desc: "Sauce blanche, poulet, viande hachée, pâté fumé, piment." },
+    ],
+  },
+  tacos: {
+    label: "Tacos", labelAr: "تاكوس",
+    items: [
+      { id: "t1", name: "Délice", nameAr: "ديليس", price: 400, desc: "Poulet, frite, salade, tomate." },
+      { id: "t2", name: "Tandoori", nameAr: "تندوري", price: 400, desc: "Poulet mariné, sauce algérienne, salade, tomate." },
+      { id: "t3", name: "Mexicain", nameAr: "مكسيكي", price: 450, desc: "Poulet, poivron, oignon, gruyère." },
+      { id: "t4", name: "Fumé", nameAr: "مدخن", price: 500, desc: "Poulet, poulet fumé, sauce barbecue." },
+      { id: "t5", name: "Poulet 4 Fromages", nameAr: "دجاج 4 أجبان", price: 500, desc: "Camembert, gruyère, fromage fumé, cheddar." },
+      { id: "t6", name: "Pané", nameAr: "بانيه", price: 500, desc: "Poulet pané, sauce fromagère." },
+      { id: "t7", name: "Mixte", nameAr: "ميكس", price: 600, desc: "Poulet, viande hachée." },
+      { id: "t8", name: "Triple Five", nameAr: "تريبل فايف", price: 600, desc: "Poulet, viande hachée, gratiné." },
+    ],
+  },
+  burger: {
+    label: "Burger", labelAr: "برغر",
+    items: [
+      { id: "b1", name: "Cheeseburger", nameAr: "تشيزبرغر", price: 300, desc: "VH, mayo, ketchup, salade, tomate." },
+      { id: "b2", name: "Crunchy", nameAr: "كرانشي", price: 300, desc: "Poulet pané, mayo, ketchup, salade." },
+      { id: "b3", name: "American", nameAr: "أمريكان", price: 350, desc: "VH, œuf, mayo, ketchup, salade." },
+      { id: "b4", name: "Chicken", nameAr: "تشيكن", price: 350, desc: "Poulet, sauce fromage, mayo." },
+      { id: "b5", name: "White", nameAr: "وايت", price: 350, desc: "VH, sauce miel, camembert." },
+      { id: "b6", name: "Big", nameAr: "بيغ", price: 700, desc: "Triple VH, mayo, ketchup, salade." },
+    ],
+  },
+  sandwich: {
+    label: "Sandwich", labelAr: "سندويتش",
+    items: [
+      { id: "s1", name: "Délice", nameAr: "ديليس", price: 300, desc: "Poulet, frite, sauce maison, salade, tomate." },
+      { id: "s2", name: "Tandoori", nameAr: "تندوري", price: 400, desc: "Poulet mariné, sauce algérienne." },
+      { id: "s3", name: "Mexicain", nameAr: "مكسيكي", price: 400, desc: "Poulet, poivron, oignon." },
+      { id: "s4", name: "Pané", nameAr: "بانيه", price: 400, desc: "Poulet pané, sauce algérienne." },
+      { id: "s5", name: "Mixte", nameAr: "ميكس", price: 400, desc: "Poulet, viande hachée." },
+      { id: "s6", name: "Poulet 4 Fromages", nameAr: "دجاج 4 أجبان", price: 450, desc: "Camembert, gruyère, fromage fumé." },
+      { id: "s7", name: "Fumé", nameAr: "مدخن", price: 500, desc: "Poulet, poulet fumé, sauce barbecue." },
+      { id: "s8", name: "3 Fromages VH", nameAr: "3 أجبان", price: 500, desc: "Gruyère, camembert, fromage fumé." },
+      { id: "s9", name: "Steak", nameAr: "ستيك", price: 400, desc: "VH, sauce maison, salade, tomate." },
+      { id: "s10", name: "Buffalo", nameAr: "بوفالو", price: 450, desc: "VH, œuf, sauce maison." },
+      { id: "s11", name: "Kefta", nameAr: "كفتة", price: 650, desc: "Double VH, sauce maison." },
+      { id: "s12", name: "Chef", nameAr: "شاف", price: 600, desc: "Double VH, sauce miel, gruyère." },
+    ],
+  },
+  crepe: {
+    label: "Crêpes & Pancakes", labelAr: "كريب وبان كايك",
+    items: [
+      { id: "c1", name: "Crêpe Simple", nameAr: "كريب سيمبل", price: 250 },
+      { id: "c2", name: "Crêpe Nutella", nameAr: "كريب نوتيلا", price: 300 },
+      { id: "c3", name: "Crêpe Banane Nutella", nameAr: "كريب موز نوتيلا", price: 350 },
+      { id: "c4", name: "Crêpe Deux Fruits", nameAr: "كريب فاكهتين", price: 400 },
+      { id: "c5", name: "Crêpe Choco Plus", nameAr: "كريب تشوكو بلوس", price: 500 },
+      { id: "c6", name: "Crêpe Triple Five", nameAr: "كريب تريبل فايف", price: 550 },
+      { id: "c7", name: "Artisanale Nutella", nameAr: "أرتيزانال نوتيلا", price: 350 },
+      { id: "c8", name: "Artisanale Banane Nutella", nameAr: "أرتيزانال موز نوتيلا", price: 450 },
+      { id: "c9", name: "Artisanale Fruits Mixte", nameAr: "أرتيزانال فواكه ميكس", price: 550 },
+      { id: "c10", name: "Artisanale Triple Five", nameAr: "أرتيزانال تريبل فايف", price: 800 },
+      { id: "c11", name: "Pancake Nutella", nameAr: "بان كايك نوتيلا", price: 300 },
+      { id: "c12", name: "Pancake Triple Five", nameAr: "بان كايك تريبل فايف", price: 550 },
+    ],
+  },
+  dessert: {
+    label: "Desserts", labelAr: "حلويات",
+    items: [
+      { id: "d1", name: "Mousse au Chocolat", nameAr: "موس شوكولا", price: 350 },
+      { id: "d2", name: "Cheesecake", nameAr: "تشيز كيك", price: 450 },
+      { id: "d3", name: "Tiramisu", nameAr: "تيراميسو", price: 450 },
+      { id: "d4", name: "Tiramisu G.M", nameAr: "تيراميسو كبير", price: 1000 },
+      { id: "d5", name: "Salade de Fruits", nameAr: "سلطة فواكه", price: 500 },
+      { id: "d6", name: "Milkshake Nutella", nameAr: "ميلك شيك نوتيلا", price: 350 },
+      { id: "d7", name: "Milkshake Nutella Banane", nameAr: "ميلك شيك نوتيلا موز", price: 450 },
+    ],
+  },
+  entree: {
+    label: "Entrées & Salades", labelAr: "مقبلات وسلطات",
+    items: [
+      { id: "e1", name: "Salade Maison", nameAr: "سلطة منزلية", price: 400 },
+      { id: "e2", name: "Salade Variée", nameAr: "سلطة متنوعة", price: 500 },
+      { id: "e3", name: "Salade César", nameAr: "سلطة سيزار", price: 600 },
+      { id: "e4", name: "Salade Chicken", nameAr: "سلطة تشيكن", price: 700 },
+      { id: "e5", name: "Hrira", nameAr: "حريرة", price: 150 },
+      { id: "e6", name: "Bourak", nameAr: "بوراك", price: 150 },
+      { id: "e7", name: "Bastela", nameAr: "بسطيلة", price: 400 },
+      { id: "e8", name: "Omelette Fromage", nameAr: "أومليت بالجبن", price: 400 },
+    ],
+  },
+  plat: {
+    label: "Plats & Box", labelAr: "أطباق وبوكس",
+    items: [
+      { id: "pl1", name: "Escalope Grillée", nameAr: "إسكالوب مشوي", price: 900 },
+      { id: "pl2", name: "Poulet Kentucky", nameAr: "دجاج كنتاكي", price: 900 },
+      { id: "pl3", name: "Cuisse Farcie", nameAr: "فرخة محشية", price: 1100 },
+      { id: "pl4", name: "Cordon Bleu", nameAr: "كوردون بلو", price: 1100 },
+      { id: "pl5", name: "Hamburger Steak", nameAr: "ستيك برغر", price: 1200 },
+      { id: "pl6", name: "Nachos Poulet", nameAr: "ناتشوز دجاج", price: 800 },
+      { id: "pl7", name: "Box Crispy", nameAr: "بوكس كريسبي", price: 650 },
+      { id: "pl8", name: "Box Quick", nameAr: "بوكس كويك", price: 500 },
+      { id: "pl9", name: "Pâtes Poulet", nameAr: "باستا دجاج", price: 600 },
+      { id: "pl10", name: "Pâtes Viande Hachée", nameAr: "باستا لحم مفروم", price: 800 },
+    ],
+  },
+  boisson: {
+    label: "Boissons", labelAr: "مشروبات",
+    items: [
+      { id: "bo1", name: "Eau Minérale 50cl", nameAr: "ماء معدني", price: 30 },
+      { id: "bo2", name: "Soda 33cl", nameAr: "صودا", price: 80 },
+      { id: "bo3", name: "Cannette", nameAr: "كانيت", price: 100 },
+      { id: "bo4", name: "Jus d'Orange", nameAr: "عصير برتقال", price: 250 },
+      { id: "bo5", name: "Mojito", nameAr: "موهيتو", price: 300 },
+      { id: "bo6", name: "Café Espresso", nameAr: "إكسبريسو", price: 100 },
+      { id: "bo7", name: "Cappuccino", nameAr: "كابتشينو", price: 200 },
+      { id: "bo8", name: "Chocolat Chaud", nameAr: "شوكولا سخنة", price: 200 },
+    ],
+  },
+};
+
+const CATS = Object.keys(MENU);
+const DELIVERY_FEE = 100;
+
+function genOrderId() {
+  return "T5-" + Date.now().toString(36).toUpperCase().slice(-5) + Math.floor(Math.random() * 90 + 10);
+}
+
+function buildWhatsAppMessage(order) {
+  const lines = [];
+  lines.push(`🍕 *NOUVELLE COMMANDE — ${order.id}*`);
+  lines.push("");
+  order.items.forEach((it) => {
+    lines.push(`${it.qty}x ${it.name} — ${it.price * it.qty} DA`);
+  });
+  lines.push("");
+  lines.push(`Sous-total : ${order.subtotal} DA`);
+  if (order.deliveryFee > 0) lines.push(`Livraison : ${order.deliveryFee} DA`);
+  lines.push(`*TOTAL : ${order.total} DA*`);
+  lines.push("");
+  lines.push(order.type === "delivery" ? "🛵 Livraison" : "🏠 À emporter");
+  if (order.type === "delivery") lines.push(`Adresse : ${order.address}`);
+  lines.push("");
+  lines.push(`Nom : ${order.name}`);
+  lines.push(`Tél : ${order.phone}`);
+  if (order.notes) lines.push(`Remarques : ${order.notes}`);
+  lines.push("");
+  lines.push("💵 Paiement en espèces à la " + (order.type === "delivery" ? "livraison" : "récupération") + ".");
+  return lines.join("\n");
+}
+
+/* ===================== LOGO ===================== */
+function Logo({ size = 44, mono }) {
+  const ringColor = mono ? "#FBF6EC" : "#1A1410";
+  const fiveColor = "#E8472B";
+  const scriptColor = mono ? "#FBF6EC" : "#1A1410";
+  return (
+    <svg width={size} height={size} viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <circle cx="60" cy="60" r="56" stroke={ringColor} strokeWidth="4" fill="none" />
+      <text x="60" y="40" textAnchor="middle" fontFamily="'Archivo Black', sans-serif" fontSize="11" letterSpacing="1.5" fill={ringColor}>TRIPLE</text>
+      <text x="46" y="62" textAnchor="middle" fontFamily="'Archivo Black', sans-serif" fontSize="30" fill={fiveColor}>5</text>
+      <text x="74" y="62" textAnchor="middle" fontFamily="'Archivo Black', sans-serif" fontSize="30" fill={fiveColor}>5</text>
+      <text x="60" y="92" textAnchor="middle" fontFamily="'Caveat', cursive" fontWeight="700" fontSize="30" fill={scriptColor}>Five</text>
+      <path d="M30 98 Q60 110 90 96" stroke={fiveColor} strokeWidth="3" fill="none" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/* ===================== TOAST ===================== */
+function Toast({ message, onDone }) {
+  useEffect(() => {
+    const t = setTimeout(onDone, 2200);
+    return () => clearTimeout(t);
+  }, [onDone]);
+  return (
+    <div style={{
+      position: "fixed", bottom: 22, left: "50%", transform: "translateX(-50%)",
+      background: "#1A1410", color: "#FBF6EC", padding: "12px 22px", borderRadius: 999,
+      fontWeight: 700, fontSize: 14, zIndex: 999, boxShadow: "0 8px 24px rgba(0,0,0,0.3)",
+      display: "flex", alignItems: "center", gap: 8, whiteSpace: "nowrap",
+    }}>
+      <span style={{ color: "#F4A623" }}>●</span> {message}
+    </div>
+  );
+}
+
+/* ===================== APP ===================== */
+function App() {
+  const [activeCat, setActiveCat] = useState(CATS[0]);
+  const [cart, setCart] = useState({});
+  const [cartOpen, setCartOpen] = useState(false);
+  const [step, setStep] = useState("cart"); // cart | details | confirmed
+  const [orderType, setOrderType] = useState("pickup");
+  const [form, setForm] = useState({ name: "", phone: "", address: "", notes: "" });
+  const [error, setError] = useState("");
+  const [toast, setToast] = useState(null);
+  const [lastOrder, setLastOrder] = useState(null);
+  const [installPrompt, setInstallPrompt] = useState(null);
+  const [installed, setInstalled] = useState(false);
+  const [showIosHint, setShowIosHint] = useState(false);
+
+  useEffect(() => {
+    if (window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone) {
+      setInstalled(true);
+    }
+    function handleBeforeInstall(e) {
+      e.preventDefault();
+      setInstallPrompt(e);
+    }
+    window.addEventListener("beforeinstallprompt", handleBeforeInstall);
+    window.addEventListener("appinstalled", () => setInstalled(true));
+    return () => window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
+  }, []);
+
+  async function handleInstallClick() {
+    if (installPrompt) {
+      installPrompt.prompt();
+      const { outcome } = await installPrompt.userChoice;
+      if (outcome === "accepted") setInstalled(true);
+      setInstallPrompt(null);
+    } else {
+      const isIos = /iphone|ipad|ipod/i.test(window.navigator.userAgent);
+      if (isIos) setShowIosHint(true);
+      else setToast("Ouvrez le menu ⋮ du navigateur puis \"Installer l'application\"");
+    }
+  }
+
+  const allItems = {};
+  CATS.forEach((c) => MENU[c].items.forEach((i) => (allItems[i.id] = i)));
+
+  const cartLines = Object.entries(cart)
+    .filter(([, qty]) => qty > 0)
+    .map(([id, qty]) => ({ ...allItems[id], qty }));
+
+  const subtotal = cartLines.reduce((s, l) => s + l.price * l.qty, 0);
+  const total = subtotal + (orderType === "delivery" && subtotal > 0 ? DELIVERY_FEE : 0);
+  const itemCount = cartLines.reduce((s, l) => s + l.qty, 0);
+
+  const addItem = useCallback((id) => {
+    setCart((c) => ({ ...c, [id]: (c[id] || 0) + 1 }));
+    setToast("Ajouté au panier");
+  }, []);
+  const decItem = (id) => setCart((c) => ({ ...c, [id]: Math.max(0, (c[id] || 0) - 1) }));
+  const removeItem = (id) => setCart((c) => ({ ...c, [id]: 0 }));
+
+  function submitOrder(e) {
+    e.preventDefault();
+    setError("");
+    if (!form.name.trim() || !form.phone.trim()) {
+      setError("Merci d'indiquer votre nom et votre numéro de téléphone.");
+      return;
+    }
+    if (orderType === "delivery" && !form.address.trim()) {
+      setError("Merci d'indiquer votre adresse de livraison.");
+      return;
+    }
+    if (cartLines.length === 0) {
+      setError("Votre panier est vide.");
+      return;
+    }
+    const order = {
+      id: genOrderId(),
+      items: cartLines.map((l) => ({ name: l.name, nameAr: l.nameAr, price: l.price, qty: l.qty })),
+      subtotal,
+      deliveryFee: orderType === "delivery" ? DELIVERY_FEE : 0,
+      total,
+      type: orderType,
+      address: orderType === "delivery" ? form.address.trim() : "",
+      name: form.name.trim(),
+      phone: form.phone.trim(),
+      notes: form.notes.trim(),
+      createdAt: Date.now(),
+    };
+
+    const message = buildWhatsAppMessage(order);
+    const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+    window.open(url, "_blank");
+
+    setLastOrder(order);
+    setStep("confirmed");
+    setCart({});
+  }
+
+  function resetOrder() {
+    setStep("cart");
+    setForm({ name: "", phone: "", address: "", notes: "" });
+    setLastOrder(null);
+  }
+
+  return (
+    <div style={S.page}>
+      {toast && <Toast message={toast} onDone={() => setToast(null)} />}
+
+      {showIosHint && (
+        <div style={S.centerOverlay} onClick={(e) => { if (e.target === e.currentTarget) setShowIosHint(false); }}>
+          <div style={S.iosModal}>
+            <div style={S.iosModalIcon}>📲</div>
+            <h3 style={S.iosModalTitle}>Installer l'app</h3>
+            <p style={S.iosModalText}>
+              1. Appuyez sur l'icône <b>Partager</b> ⬆️ en bas de Safari<br />
+              2. Choisissez <b>"Sur l'écran d'accueil"</b><br />
+              3. Appuyez sur <b>Ajouter</b>
+            </p>
+            <button style={S.primaryBtn} onClick={() => setShowIosHint(false)}>J'ai compris</button>
+          </div>
+        </div>
+      )}
+
+      {/* TOPBAR */}
+      <div style={S.topbar}>
+        <div style={S.topbarInner}>
+          <div style={S.brandRow}><Logo size={38} mono /> <span style={S.brand}><span>TRIPLE</span><span style={{ color: "#E8472B" }}>FIVE</span></span></div>
+          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+            {!installed && (
+              <button onClick={handleInstallClick} style={S.installBtn} title="Installer l'application">
+                📲 <span style={S.installBtnText}>Installer</span>
+              </button>
+            )}
+            <button onClick={() => setCartOpen(true)} style={S.cartBtn}>
+              🛒 {itemCount > 0 && <span style={S.cartBadge}>{itemCount}</span>}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      {/* HERO */}
+      <div style={S.hero}>
+        <div style={S.heroLogoRow}><Logo size={84} mono /></div>
+        <div style={S.heroEyebrow}><span style={S.dot} /> Maghnia · Cité Azzouni</div>
+        <h1 style={S.heroTitle}>Commandez<br /><span style={{ color: "#E8472B" }}>en ligne</span>.</h1>
+        <div style={S.heroAr}>اطلب الآن مباشرة من الموقع</div>
+        <p style={S.heroLede}>Choisissez vos plats, validez votre commande — elle part directement sur notre WhatsApp, sans appel.</p>
+        {!installed && (
+          <button onClick={handleInstallClick} style={S.heroInstallBtn}>📲 Installer l'application</button>
+        )}
+      </div>
+
+      {/* CATEGORY TABS */}
+      <div style={S.tabsWrap}>
+        <div style={S.tabsRow} className="t5-scroll-x">
+          {CATS.map((c) => (
+            <button
+              key={c}
+              onClick={() => setActiveCat(c)}
+              style={{ ...S.tabBtn, ...(activeCat === c ? S.tabBtnActive : {}) }}
+            >
+              {MENU[c].label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* MENU GRID */}
+      <div style={S.menuWrap}>
+        <div style={S.menuHeader}>
+          <h2 style={S.menuHeaderTitle}>{MENU[activeCat].label}</h2>
+          <span style={S.menuHeaderAr}>{MENU[activeCat].labelAr}</span>
+        </div>
+        <div style={S.grid}>
+          {MENU[activeCat].items.map((item) => {
+            const qty = cart[item.id] || 0;
+            return (
+              <div key={item.id} style={S.card}>
+                <div style={S.cardTop}>
+                  <div>
+                    <div style={S.cardName}>{item.name}</div>
+                    <div style={S.cardNameAr}>{item.nameAr}</div>
+                  </div>
+                  <div style={S.cardPrice}>{item.price} DA</div>
+                </div>
+                {item.desc && <div style={S.cardDesc}>{item.desc}</div>}
+                <div style={S.cardFooter}>
+                  {qty === 0 ? (
+                    <button style={S.addBtn} onClick={() => addItem(item.id)}>Ajouter</button>
+                  ) : (
+                    <div style={S.qtyRow}>
+                      <button style={S.qtyBtn} onClick={() => decItem(item.id)}>−</button>
+                      <span style={S.qtyVal}>{qty}</span>
+                      <button style={S.qtyBtn} onClick={() => addItem(item.id)}>+</button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* FLOATING CART BAR */}
+      {itemCount > 0 && !cartOpen && (
+        <button style={S.floatingBar} onClick={() => setCartOpen(true)}>
+          <span>{itemCount} article{itemCount > 1 ? "s" : ""}</span>
+          <span>Voir le panier · {total} DA</span>
+        </button>
+      )}
+
+      {/* CART / CHECKOUT DRAWER */}
+      {cartOpen && (
+        <div style={S.overlay} onClick={(e) => { if (e.target === e.currentTarget) setCartOpen(false); }}>
+          <div style={S.drawer}>
+            <div style={S.drawerHeader}>
+              <h3 style={S.drawerTitle}>
+                {step === "cart" && "Votre panier"}
+                {step === "details" && "Vos informations"}
+                {step === "confirmed" && "Commande prête à envoyer"}
+              </h3>
+              <button style={S.closeBtn} onClick={() => { setCartOpen(false); if (step === "confirmed") resetOrder(); }}>✕</button>
+            </div>
+
+            <div style={S.drawerBody}>
+              {step === "cart" && (
+                <>
+                  {cartLines.length === 0 ? (
+                    <p style={S.emptyText}>Votre panier est vide. Ajoutez des plats depuis le menu.</p>
+                  ) : (
+                    <>
+                      {cartLines.map((l) => (
+                        <div key={l.id} style={S.cartLine}>
+                          <div style={{ flex: 1 }}>
+                            <div style={S.cartLineName}>{l.name}</div>
+                            <div style={S.cartLineSub}>{l.price} DA × {l.qty}</div>
+                          </div>
+                          <div style={S.qtyRow}>
+                            <button style={S.qtyBtn} onClick={() => decItem(l.id)}>−</button>
+                            <span style={S.qtyVal}>{l.qty}</span>
+                            <button style={S.qtyBtn} onClick={() => addItem(l.id)}>+</button>
+                          </div>
+                          <button style={S.removeBtn} onClick={() => removeItem(l.id)}>✕</button>
+                        </div>
+                      ))}
+
+                      <div style={S.divider} />
+
+                      <div style={S.orderTypeRow}>
+                        <button
+                          style={{ ...S.typeBtn, ...(orderType === "pickup" ? S.typeBtnActive : {}) }}
+                          onClick={() => setOrderType("pickup")}
+                        >🏠 À emporter</button>
+                        <button
+                          style={{ ...S.typeBtn, ...(orderType === "delivery" ? S.typeBtnActive : {}) }}
+                          onClick={() => setOrderType("delivery")}
+                        >🛵 Livraison (+{DELIVERY_FEE} DA)</button>
+                      </div>
+
+                      <div style={S.totalsBlock}>
+                        <div style={S.totalRow}><span>Sous-total</span><span>{subtotal} DA</span></div>
+                        {orderType === "delivery" && (
+                          <div style={S.totalRow}><span>Livraison</span><span>{DELIVERY_FEE} DA</span></div>
+                        )}
+                        <div style={{ ...S.totalRow, ...S.totalRowFinal }}><span>Total</span><span>{total} DA</span></div>
+                      </div>
+
+                      <button style={S.primaryBtn} onClick={() => setStep("details")}>Continuer</button>
+                    </>
+                  )}
+                </>
+              )}
+
+              {step === "details" && (
+                <form onSubmit={submitOrder}>
+                  <div style={S.fieldLabel}>Nom</div>
+                  <input
+                    style={S.input}
+                    value={form.name}
+                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+                    placeholder="Votre nom"
+                  />
+                  <div style={S.fieldLabel}>Téléphone</div>
+                  <input
+                    style={S.input}
+                    value={form.phone}
+                    onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
+                    placeholder="06 XX XX XX XX"
+                    type="tel"
+                  />
+                  {orderType === "delivery" && (
+                    <>
+                      <div style={S.fieldLabel}>Adresse de livraison</div>
+                      <textarea
+                        style={{ ...S.input, minHeight: 64, resize: "vertical" }}
+                        value={form.address}
+                        onChange={(e) => setForm((f) => ({ ...f, address: e.target.value }))}
+                        placeholder="Quartier, rue, repère..."
+                      />
+                    </>
+                  )}
+                  <div style={S.fieldLabel}>Remarques (optionnel)</div>
+                  <textarea
+                    style={{ ...S.input, minHeight: 50, resize: "vertical" }}
+                    value={form.notes}
+                    onChange={(e) => setForm((f) => ({ ...f, notes: e.target.value }))}
+                    placeholder="Ex : sans oignon, sonner deux fois..."
+                  />
+
+                  <div style={S.totalsBlock}>
+                    <div style={{ ...S.totalRow, ...S.totalRowFinal }}><span>Total à payer ({orderType === "delivery" ? "livraison" : "à emporter"})</span><span>{total} DA</span></div>
+                    <div style={S.cashNote}>💵 Paiement en espèces à la {orderType === "delivery" ? "livraison" : "récupération"}.</div>
+                  </div>
+
+                  {error && <div style={S.errorBox}>{error}</div>}
+
+                  <div style={S.btnRow}>
+                    <button type="button" style={S.ghostBtn} onClick={() => setStep("cart")}>Retour</button>
+                    <button type="submit" style={S.primaryBtn}>Envoyer sur WhatsApp</button>
+                  </div>
+                </form>
+              )}
+
+              {step === "confirmed" && lastOrder && (
+                <div style={S.confirmWrap}>
+                  <div style={S.confirmIcon}>✅</div>
+                  <p style={S.confirmText}>
+                    Merci {lastOrder.name.split(" ")[0]} ! Votre commande <b>#{lastOrder.id}</b> a été préparée pour WhatsApp.
+                  </p>
+                  <div style={S.confirmAr}>تم تحضير طلبك على واتساب</div>
+                  <p style={S.confirmSubText}>
+                    Un onglet WhatsApp s'est ouvert avec votre commande pré-remplie — appuyez sur <b>Envoyer</b> dans WhatsApp pour la transmettre au restaurant.
+                  </p>
+                  <div style={S.totalsBlock}>
+                    <div style={{ ...S.totalRow, ...S.totalRowFinal }}><span>Total</span><span>{lastOrder.total} DA</span></div>
+                    <div style={S.cashNote}>💵 Préparez le montant en espèces.</div>
+                  </div>
+                  <button
+                    style={S.primaryBtn}
+                    onClick={() => {
+                      const message = buildWhatsAppMessage(lastOrder);
+                      const url = `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
+                      window.open(url, "_blank");
+                    }}
+                  >Rouvrir WhatsApp</button>
+                  <button style={S.ghostBtn2} onClick={() => { setCartOpen(false); resetOrder(); }}>Fermer</button>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div style={S.contactStrip}>
+        <a href="https://maps.app.goo.gl/oJw484kiBQgC8N9K7" target="_blank" rel="noopener" style={S.contactItem}>
+          <span style={S.contactIcon}>📍</span>
+          <span><b>Cité Azzouni, Maghnia</b><br /><span style={S.contactSub}>Voir sur Google Maps</span></span>
+        </a>
+        <a href={`https://wa.me/${WHATSAPP_NUMBER}`} target="_blank" rel="noopener" style={S.contactItem}>
+          <span style={S.contactIcon}>💬</span>
+          <span><b>06 72 00 94 53</b><br /><span style={S.contactSub}>Discuter sur WhatsApp</span></span>
+        </a>
+        <a href="https://www.instagram.com/triplefive.maghnia" target="_blank" rel="noopener" style={S.contactItem}>
+          <span style={S.contactIcon}>📷</span>
+          <span><b>triplefive.maghnia</b><br /><span style={S.contactSub}>Suivez-nous</span></span>
+        </a>
+      </div>
+
+      <div style={S.footer}>
+        <div style={S.footerLogoRow}><Logo size={40} /></div>
+        <div>TRIPLE <span style={{ color: "#E8472B" }}>FIVE</span></div>
+        <div style={S.footerSub}>Cité Azzouni, Maghnia · Commande directe via WhatsApp</div>
+      </div>
+    </div>
+  );
+}
+
+/* ===================== STYLES ===================== */
+const FONT_DISPLAY = "'Archivo Black', sans-serif";
+const FONT_BODY = "'Archivo', sans-serif";
+const INK = "#1A1410";
+const TOMATO = "#E8472B";
+const CHEESE = "#F4A623";
+const CREAM = "#FBF6EC";
+const PAPER = "#FFFDF8";
+
+const S = {
+  page: { fontFamily: FONT_BODY, background: CREAM, color: INK, minHeight: "100vh", paddingBottom: 60 },
+  topbar: { background: INK, borderBottom: `4px solid ${CHEESE}`, position: "sticky", top: 0, zIndex: 40 },
+  topbarInner: { maxWidth: 720, margin: "0 auto", padding: "12px 20px", display: "flex", justifyContent: "space-between", alignItems: "center" },
+  brandRow: { display: "flex", alignItems: "center", gap: 10 },
+  brand: { fontFamily: FONT_DISPLAY, color: CREAM, fontSize: 18, textTransform: "uppercase", letterSpacing: "-0.02em" },
+  cartBtn: { background: TOMATO, color: CREAM, border: "none", borderRadius: 999, padding: "8px 14px", fontSize: 16, cursor: "pointer", position: "relative", display: "flex", alignItems: "center", gap: 6 },
+  cartBadge: { background: CHEESE, color: INK, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "1px 6px", minWidth: 16, textAlign: "center" },
+  installBtn: { background: "transparent", color: CREAM, border: `2px solid ${CHEESE}`, borderRadius: 999, padding: "7px 12px", fontSize: 13, fontWeight: 700, cursor: "pointer", display: "flex", alignItems: "center", gap: 6 },
+  installBtnText: { display: "inline" },
+
+  heroInstallBtn: { marginTop: 22, background: CHEESE, color: INK, border: "none", borderRadius: 999, padding: "13px 22px", fontWeight: 800, fontSize: 14, cursor: "pointer" },
+
+  iosModal: { background: CREAM, borderRadius: 16, padding: 26, maxWidth: 320, width: "100%", textAlign: "center" },
+  iosModalIcon: { fontSize: 40, marginBottom: 10 },
+  iosModalTitle: { fontFamily: FONT_DISPLAY, fontSize: 18, textTransform: "uppercase", margin: "0 0 12px" },
+  iosModalText: { fontSize: 14, lineHeight: 1.8, color: "#3a3128", marginBottom: 18, textAlign: "left" },
+
+  hero: { padding: "36px 20px 24px", background: INK, color: CREAM },
+  heroLogoRow: { display: "flex", justifyContent: "center", marginBottom: 18 },
+  heroEyebrow: { display: "inline-flex", alignItems: "center", gap: 8, background: "rgba(251,246,236,0.1)", border: "1px solid rgba(251,246,236,0.25)", padding: "5px 12px", borderRadius: 999, fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", marginBottom: 16 },
+  dot: { width: 6, height: 6, borderRadius: "50%", background: CHEESE, display: "inline-block" },
+  heroTitle: { fontFamily: FONT_DISPLAY, fontSize: "clamp(2rem, 8vw, 2.6rem)", lineHeight: 0.98, textTransform: "uppercase", margin: 0 },
+  heroAr: { fontFamily: "'Cairo', sans-serif", direction: "rtl", color: CHEESE, fontWeight: 700, fontSize: 18, marginTop: 10 },
+  heroLede: { color: "rgba(251,246,236,0.78)", fontSize: 14, lineHeight: 1.6, marginTop: 14, maxWidth: 440 },
+
+  tabsWrap: { background: CREAM, position: "sticky", top: 53, zIndex: 30, borderBottom: "1px solid #ece4d3", padding: "12px 0" },
+  tabsRow: { display: "flex", gap: 8, overflowX: "auto", padding: "0 20px" },
+  tabBtn: { flexShrink: 0, padding: "8px 16px", borderRadius: 999, border: `2px solid ${INK}`, background: "transparent", fontWeight: 700, fontSize: 13, textTransform: "uppercase", letterSpacing: "0.02em", cursor: "pointer", color: INK, whiteSpace: "nowrap" },
+  tabBtnActive: { background: INK, color: CREAM },
+
+  menuWrap: { maxWidth: 720, margin: "0 auto", padding: "24px 20px" },
+  menuHeader: { marginBottom: 16 },
+  menuHeaderTitle: { fontFamily: FONT_DISPLAY, fontSize: 24, textTransform: "uppercase", margin: 0 },
+  menuHeaderAr: { fontFamily: "'Cairo', sans-serif", color: "#3D5C3A", fontWeight: 700, fontSize: 14 },
+  grid: { display: "grid", gap: 14 },
+  card: { background: PAPER, border: "1px solid #ece4d3", borderRadius: 12, padding: 16 },
+  cardTop: { display: "flex", justifyContent: "space-between", gap: 10 },
+  cardName: { fontWeight: 800, fontSize: 16 },
+  cardNameAr: { fontFamily: "'Cairo', sans-serif", color: "#7a7060", fontSize: 13, marginTop: 2 },
+  cardPrice: { fontFamily: FONT_DISPLAY, color: TOMATO, fontSize: 16, whiteSpace: "nowrap" },
+  cardDesc: { fontSize: 13, color: "#6b6256", marginTop: 8, lineHeight: 1.5 },
+  cardFooter: { marginTop: 12, display: "flex", justifyContent: "flex-end" },
+  addBtn: { background: INK, color: CREAM, border: "none", borderRadius: 999, padding: "7px 18px", fontWeight: 700, fontSize: 13, cursor: "pointer" },
+  qtyRow: { display: "flex", alignItems: "center", gap: 10 },
+  qtyBtn: { width: 28, height: 28, borderRadius: "50%", border: `2px solid ${INK}`, background: "transparent", fontSize: 16, fontWeight: 800, cursor: "pointer", lineHeight: 1, color: INK },
+  qtyVal: { fontWeight: 800, minWidth: 18, textAlign: "center" },
+
+  floatingBar: { position: "fixed", bottom: 16, left: 16, right: 16, background: TOMATO, color: CREAM, border: "none", borderRadius: 999, padding: "14px 20px", display: "flex", justifyContent: "space-between", alignItems: "center", fontWeight: 700, fontSize: 14, cursor: "pointer", boxShadow: "0 8px 24px rgba(0,0,0,0.3)", zIndex: 35, maxWidth: 720, margin: "0 auto" },
+
+  overlay: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 50, display: "flex", justifyContent: "flex-end" },
+  centerOverlay: { position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", zIndex: 60, display: "flex", alignItems: "center", justifyContent: "center", padding: 20 },
+  drawer: { background: CREAM, width: "100%", maxWidth: 440, height: "100%", display: "flex", flexDirection: "column", boxShadow: "-8px 0 30px rgba(0,0,0,0.2)" },
+  drawerHeader: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "18px 20px", borderBottom: "1px solid #ece4d3", background: PAPER },
+  drawerTitle: { fontFamily: FONT_DISPLAY, fontSize: 18, textTransform: "uppercase", margin: 0 },
+  closeBtn: { background: "transparent", border: "none", fontSize: 18, cursor: "pointer", color: INK },
+  drawerBody: { flex: 1, overflowY: "auto", padding: 20 },
+  emptyText: { color: "#7a7060", fontSize: 14, textAlign: "center", marginTop: 40 },
+
+  cartLine: { display: "flex", alignItems: "center", gap: 10, padding: "12px 0", borderBottom: "1px dashed #ddd2ba" },
+  cartLineName: { fontWeight: 700, fontSize: 14 },
+  cartLineSub: { fontSize: 12, color: "#7a7060", marginTop: 2 },
+  removeBtn: { background: "transparent", border: "none", color: "#b04a3a", fontSize: 14, cursor: "pointer" },
+
+  divider: { height: 1, background: "#ece4d3", margin: "16px 0" },
+  orderTypeRow: { display: "flex", gap: 8, marginBottom: 16 },
+  typeBtn: { flex: 1, padding: "12px 8px", borderRadius: 10, border: `2px solid #ece4d3`, background: PAPER, fontWeight: 700, fontSize: 12.5, cursor: "pointer", color: INK },
+  typeBtnActive: { borderColor: INK, background: INK, color: CREAM },
+
+  totalsBlock: { background: PAPER, border: "1px solid #ece4d3", borderRadius: 10, padding: 14, marginBottom: 16 },
+  totalRow: { display: "flex", justifyContent: "space-between", fontSize: 14, padding: "4px 0", color: "#5b5246" },
+  totalRowFinal: { fontFamily: FONT_DISPLAY, fontSize: 16, color: INK, borderTop: "1px dashed #ddd2ba", marginTop: 6, paddingTop: 10 },
+  cashNote: { fontSize: 12.5, color: "#7a7060", marginTop: 8 },
+
+  primaryBtn: { width: "100%", background: TOMATO, color: CREAM, border: "none", borderRadius: 999, padding: "14px", fontWeight: 800, fontSize: 15, cursor: "pointer", marginBottom: 10 },
+  ghostBtn: { flex: "0 0 auto", background: "transparent", border: `2px solid ${INK}`, color: INK, borderRadius: 999, padding: "14px 20px", fontWeight: 700, fontSize: 14, cursor: "pointer" },
+  ghostBtn2: { width: "100%", background: "transparent", border: `2px solid ${INK}`, color: INK, borderRadius: 999, padding: "14px", fontWeight: 700, fontSize: 14, cursor: "pointer" },
+  btnRow: { display: "flex", gap: 10 },
+
+  fieldLabel: { fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em", color: "#7a7060", marginBottom: 6, marginTop: 14 },
+  input: { width: "100%", border: "2px solid #ece4d3", borderRadius: 10, padding: "12px 14px", fontSize: 15, fontFamily: FONT_BODY, background: PAPER, color: INK, outline: "none" },
+  errorBox: { background: "#fbe2dc", color: "#8a2f1d", padding: "10px 14px", borderRadius: 8, fontSize: 13, marginTop: 14, marginBottom: 4 },
+
+  confirmWrap: { textAlign: "center", paddingTop: 20 },
+  confirmIcon: { fontSize: 44, marginBottom: 14 },
+  confirmText: { fontSize: 15, lineHeight: 1.6, marginBottom: 8 },
+  confirmAr: { fontFamily: "'Cairo', sans-serif", color: "#3D5C3A", fontWeight: 700, marginBottom: 14 },
+  confirmSubText: { fontSize: 13, color: "#6b6256", lineHeight: 1.6, marginBottom: 18 },
+
+  footer: { textAlign: "center", padding: "30px 20px", fontFamily: FONT_DISPLAY, fontSize: 14, textTransform: "uppercase" },
+  footerLogoRow: { display: "flex", justifyContent: "center", marginBottom: 10 },
+  contactStrip: { maxWidth: 720, margin: "20px auto 0", padding: "0 20px", display: "grid", gap: 10 },
+  contactItem: { display: "flex", alignItems: "center", gap: 12, background: PAPER, border: "1px solid #ece4d3", borderRadius: 12, padding: "14px 16px", textDecoration: "none", color: INK, fontSize: 13 },
+  contactIcon: { fontSize: 22 },
+  contactSub: { color: "#7a7060", fontWeight: 400, fontSize: 12 },
+  footerSub: { fontFamily: FONT_BODY, fontWeight: 400, textTransform: "none", fontSize: 12, color: "#8a8170", marginTop: 6 },
+};
+
+const root = ReactDOM.createRoot(document.getElementById("root"));
+root.render(<App />);
+</script>
+
+<script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./service-worker.js").catch((err) => {
+        console.warn("Service worker registration failed:", err);
+      });
+    });
+  }
+</script>
+</body>
+</html>
